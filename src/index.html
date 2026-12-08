@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PITCH ZERO — Stylized Arcade Football</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8f7;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  /* Headlines: Archivo Black is OFL but not self-hosted in this repo and
+     Google Fonts is offline-forbidden — heavy system stack instead. */
+  :root { --display: 'Archivo Black', 'Arial Black', 'Arial Bold', sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+  /* Score bug: top centre */
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: center;
+         pointer-events: none; z-index: 5; }
+  #scoreboard { margin-top: 12px; display: flex; align-items: center; gap: 0;
+    border-radius: 999px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.35);
+    font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: .04em; }
+  #scoreboard .team { padding: 10px 16px; color: #fff; }
+  #scoreboard .team.blue { background: #007aff; }
+  #scoreboard .team.red { background: #ff3b30; }
+  #scoreboard .mid { background: #14213d; color: #fff; padding: 10px 14px; text-align: center; }
+  #scoreboard .mid #clock { background: #ffd60a; color: #14213d; border-radius: 6px;
+    padding: 1px 8px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  #state-label { position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,33,61,.85); color: #fff; font-family: var(--display); font-size: 13px; font-weight: 700;
+    letter-spacing: .18em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px;
+    pointer-events: none; z-index: 5; }
+  #hint { position: fixed; left: 14px; bottom: 12px; z-index: 5; pointer-events: none;
+    background: rgba(20,33,61,.8); color: #fff; font-size: 14px; line-height: 1.5;
+    padding: 10px 14px; border-radius: 10px; max-width: 340px; }
+  #hint b { color: #ffd60a; }
+  /* Centre banners */
+  @keyframes goal-pop {
+    0% { transform: translate(-50%,-50%) scale(.4); }
+    60% { transform: translate(-50%,-50%) scale(1.12); }
+    100% { transform: translate(-50%,-50%) scale(1); }
+  }
+  #banner { position: fixed; top: 38%; left: 50%; transform: translate(-50%,-50%) scale(1);
+    z-index: 6; pointer-events: none; font-family: var(--display); font-size: 64px; font-weight: 900; color: #ffd60a;
+    background: #ff3b30; padding: 12px 36px; border-radius: 16px; letter-spacing: .02em;
+    box-shadow: 0 8px 32px rgba(0,0,0,.4); text-shadow: 3px 3px 0 #14213d; white-space: nowrap;
+    animation: goal-pop .35s ease-out; }
+  #countdown { position: fixed; top: 38%; left: 50%; transform: translate(-50%,-50%);
+    z-index: 6; pointer-events: none; font-family: var(--display); font-size: 120px; font-weight: 900; color: #fff;
+    text-shadow: 4px 4px 0 #14213d, 0 0 40px rgba(0,0,0,.35); }
+  /* Menu / fulltime overlays */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center;
+    justify-content: center; background: rgba(20,33,61,.55); backdrop-filter: blur(2px); }
+  .panel { background: #fff; color: #14213d; border-radius: 20px; padding: 32px 40px;
+    max-width: 520px; width: calc(100% - 48px); box-shadow: 0 16px 48px rgba(0,0,0,.4);
+    text-align: center; }
+  .panel h1 { margin: 0 0 4px; font-family: var(--display); font-size: 52px; font-weight: 900; letter-spacing: -.01em;
+    display: inline-block; border-bottom: 6px solid #ffd60a; padding-bottom: 6px; }
+  .panel h1 span { color: #ff3b30; }
+  .panel .tag { font-weight: 700; color: #007aff; letter-spacing: .22em; font-size: 13px;
+    text-transform: uppercase; margin-bottom: 16px; }
+  .panel table { margin: 16px auto 20px; text-align: left; font-size: 16px;
+    border-collapse: collapse; }
+  .panel td { padding: 4px 10px; }
+  .panel td:first-child { font-weight: 800; white-space: nowrap; }
+  .panel button { font-family: var(--display); font-size: 22px; font-weight: 900; letter-spacing: .05em; color: #14213d;
+    background: #ffd60a; border: none; border-radius: 12px; padding: 14px 42px;
+    cursor: pointer; box-shadow: 0 4px 0 #c9a800; }
+  .panel button:active { transform: translateY(2px); box-shadow: 0 2px 0 #c9a800; }
+  .panel .sub { margin-top: 14px; font-size: 14px; color: #555; }
+  #final-score { font-family: var(--display); font-size: 44px; font-weight: 900; margin: 8px 0; }
+  #result { font-family: var(--display); font-size: 24px; font-weight: 800; color: #007aff; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="PITCH ZERO: a 3D arcade soccer game"></canvas>
+
+<div id="hud">
+  <div id="scoreboard" role="status" aria-label="Scoreboard">
+    <span class="team blue">BLUE</span>
+    <span class="mid"><span id="score">BLUE 0 – 0 RED</span><span id="clock">02:00</span></span>
+    <span class="team red">RED</span>
+  </div>
+</div>
+<div id="state-label">MENU</div>
+
+<div id="hint">
+  <b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Shift</b> sprint<br>
+  <b>Space</b> pass / tackle &nbsp;·&nbsp; <b>F / click</b> shoot (click aims)<br>
+  <b>Q / Tab</b> switch player &nbsp;·&nbsp; <b>C</b> camera<br>
+  <b>P / Esc</b> pause &nbsp;·&nbsp; <b>R</b> restart at full time
+</div>
+
+<div id="banner" class="hidden"></div>
+<div id="countdown" class="hidden">3</div>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>PITCH <span>ZERO</span></h1>
+    <div class="tag">Stylized Arcade Football · 3v3</div>
+    <div>Blue (you) vs Red (AI). First to the final whistle wins — 2:00 on the clock.</div>
+    <table>
+      <tr><td>WASD / Arrows</td><td>Move (W = toward the Red goal)</td></tr>
+      <tr><td>Shift</td><td>Sprint (dribbling caps at 8 u/s)</td></tr>
+      <tr><td>Space</td><td>Pass (with ball) / tackle (without it)</td></tr>
+      <tr><td>F / Click</td><td>Shoot (click aims inside the goal)</td></tr>
+      <tr><td>Q / Tab</td><td>Switch between your two outfielders</td></tr>
+      <tr><td>C</td><td>Follow / tactical camera</td></tr>
+      <tr><td>P / Esc</td><td>Pause</td></tr>
+    </table>
+    <button id="start-btn" type="button">KICK OFF</button>
+    <div class="sub">Walk the ball over the goal line to score. No offside, no fouls — just football.</div>
+  </div>
+</div>
+
+<div id="fulltime" class="overlay hidden">
+  <div class="panel">
+    <h1>FULL TIME</h1>
+    <div id="final-score">BLUE 0 – 0 RED</div>
+    <div id="result">DRAW</div>
+    <p><button id="restart-btn" type="button">PLAY AGAIN (R)</button></p>
+    <p><button id="menu-btn" type="button" style="background:#e8e8e8;box-shadow:0 4px 0 #bbb;font-size:16px;padding:10px 24px;">MENU (Esc)</button></p>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
